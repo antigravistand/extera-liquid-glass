@@ -287,4 +287,13 @@ class LiquidGlassTabBar(ctx: Context) : View(ctx), Choreographer.FrameCallback {
             Choreographer.getInstance().postFrameCallback(this)
         }
     }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        if (running) {
+            running = false
+            Choreographer.getInstance().removeFrameCallback(this)
+        }
+        contentRef?.let { LiquidGlassShader.clear(it) }
+    }
 }

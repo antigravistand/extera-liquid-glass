@@ -581,7 +581,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                         AndroidUtilities.lerp(rect, AndroidUtilities.rectTmp2, reactionsEnterProgress, AndroidUtilities.rectTmp2);
                     }
                     backgroundDrawable.setBounds(AndroidUtilities.rectTmp2);
-                    if (!LiquidGlassGlobalHooks.drawGlassPopupBg(this, canvas, backgroundDrawable.getBounds(), 255)) { backgroundDrawable.draw(canvas); }
+                    if (!LiquidGlassGlobalHooks.drawGlassPopupBg(this, canvas, backgroundDrawable.getBounds(), backgroundDrawable.getAlpha())) { backgroundDrawable.draw(canvas); }
                     if (clipChildren) {
                         AndroidUtilities.rectTmp2.left += bgPaddings.left;
                         AndroidUtilities.rectTmp2.top += bgPaddings.top;

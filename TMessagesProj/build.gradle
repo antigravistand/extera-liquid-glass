@@ -452,6 +452,51 @@ androidComponents {
 // LG_SKIP_LINT
 tasks.configureEach { t -> if (t.name.contains("lintVital")) { t.enabled = false } }
 
+// LG_PREBUILT_JNI_START
 if ("true".equals(System.getenv("SKIP_NATIVE"))) {
-    android { sourceSets { main { jniLibs.srcDirs += ["src/main/jniLibs"] } } }
+    android {
+        sourceSets {
+            main {
+                jniLibs.srcDirs += ["prebuilt_jni"]
+            }
+        }
+        packaging {
+            jniLibs {
+                pickFirsts.add("**/*.so")
+            }
+        }
+    }
+    def dedupPrebuilt = tasks.register("dedupPrebuiltJniLibs") {
+        def prebuiltDir = file("prebuilt_jni/arm64-v8a")
+        def scanDirs = [file("jniLibs"), file("src"), file("build")]
+        doLast {
+            if (!prebuiltDir.exists()) return
+            def existing = new HashSet<String>()
+            scanDirs.each { root ->
+                if (root.exists()) {
+                    root.eachFileRecurse(groovy.io.FileType.FILES) { f ->
+                        if (f.name.endsWith(".so")) {
+                            existing.add(f.name)
+                        }
+                    }
+                }
+            }
+            def files = prebuiltDir.listFiles()
+            if (files != null) {
+                files.each { f ->
+                    if (f.isFile() && existing.contains(f.name)) {
+                        println("[LG_PREBUILT] Skip duplicate jniLib: " + f.name)
+                        f.delete()
+                    }
+                }
+            }
+        }
+    }
+    dedupPrebuilt.configure {
+        mustRunAfter(tasks.matching { it.name.contains("PythonJniLibs") })
+    }
+    tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach {
+        dependsOn(dedupPrebuilt)
+    }
 }
+// LG_PREBUILT_JNI_END

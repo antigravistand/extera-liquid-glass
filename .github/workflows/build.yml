@@ -30,7 +30,7 @@ jobs:
         run: |
           SKIP="false"
           if grep -qE "skipNative|SKIP_NATIVE" TMessagesProj/build.gradle; then
-            mkdir -p /tmp/prev_apk TMessagesProj/src/main/jniLibs/arm64-v8a
+            mkdir -p /tmp/prev_apk TMessagesProj/prebuilt_jni/arm64-v8a
             if gh run download 52475113835 -R "${{ github.repository }}" -n extera-liquid-glass-arm64 -D /tmp/prev_apk 2>/dev/null; then
               APK=$(find /tmp/prev_apk -name "*.apk" | head -n 1)
               if [ -n "$APK" ]; then
@@ -40,7 +40,10 @@ jobs:
           with zipfile.ZipFile(sys.argv[1]) as z:
               for m in z.namelist():
                   if m.startswith("lib/arm64-v8a/") and m.endswith(".so"):
-                      out = os.path.join("TMessagesProj/src/main/jniLibs/arm64-v8a", os.path.basename(m))
+                      bn = os.path.basename(m)
+                      if os.path.exists(os.path.join("TMessagesProj/jniLibs/arm64-v8a", bn)):
+                          continue
+                      out = os.path.join("TMessagesProj/prebuilt_jni/arm64-v8a", bn)
                       with z.open(m) as src, open(out, "wb") as dst:
                           dst.write(src.read())
                       n += 1

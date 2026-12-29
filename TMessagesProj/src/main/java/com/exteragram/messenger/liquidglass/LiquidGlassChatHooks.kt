@@ -32,15 +32,6 @@ object LiquidGlassChatHooks {
                 }
             }
             LiquidGlassGlobalHooks.applyChatInputGlass(inputBar, chatListView)
-            if (inputBar is ViewGroup && LiquidGlassConfig.zoneButtons) {
-                for (i in 0 until inputBar.childCount) {
-                    val ch = inputBar.getChildAt(i) ?: continue
-                    val n = ch.javaClass.simpleName
-                    if (ch.isClickable && (n.contains("Image") || n.contains("Button") || ch.width in 1..(64 * dp).toInt())) {
-                        LiquidGlassIosEngine.attachButtonPhysics(ch, isCircle = true)
-                    }
-                }
-            }
         } catch (t: Throwable) {
             LiquidGlassCrashGuard.record("ChatHooks:capsule", t, false)
         }

@@ -66,8 +66,7 @@ object LiquidGlassIosEngine {
         val spring = LiquidGlassSpring(view, isCircle)
         view.setOnTouchListener { v, ev ->
             if (LiquidGlassConfig.enabled && LiquidGlassConfig.zoneButtons) spring.onTouch(ev)
-            if (ev.actionMasked == MotionEvent.ACTION_UP) v.performClick()
-            false
+false
         }
     }
 }

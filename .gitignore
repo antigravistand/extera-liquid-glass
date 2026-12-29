@@ -50,3 +50,4 @@ API_KEYS*
 build_fail_*
 *.bak
 .tmp/
+TMessagesProj/prebuilt_jni/

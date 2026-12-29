@@ -64,7 +64,7 @@ object LiquidGlassShader {
         half4 main(float2 fc) {
             float2 pC = (panelRect.xy + panelRect.zw) * 0.5;
             float2 pH = max((panelRect.zw - panelRect.xy) * 0.5, float2(1.0));
-            float d = sdRoundBox(fc - pC, pH, min(panelRadius, min(pH.x, pH.y)));
+            float d = sdRoundBox(fc - pC, pH, clamp(panelRadius, 0.0, min(pH.x, pH.y)));
             if (d > 0.6 || intensity <= 0.005) return content.eval(fc);
 
             float2 lim = max(resolution - float2(1.0), float2(1.0));
@@ -77,7 +77,7 @@ object LiquidGlassShader {
             float om4 = om2 * om2;
             float h = pow(max(0.0001, 1.0 - om4), 0.25);
             float slope = clamp(om3 / max(0.16, h * h * h), 0.0, 3.6);
-            float2 n = boxNormal(fc - pC, pH, min(panelRadius, min(pH.x, pH.y)));
+            float2 n = boxNormal(fc - pC, pH, clamp(panelRadius, 0.0, min(pH.x, pH.y)));
             float sinI = clamp(slope * 0.46, 0.0, 0.94);
             float cosI = sqrt(max(0.01, 1.0 - sinI * sinI));
             float thick = 36.0 * intensity;

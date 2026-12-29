@@ -119,10 +119,10 @@ object LiquidGlassIosLayoutHelper {
     fun attachRubberBand(listView: View) {
         var downY = 0f
         var pulling = false
-        listView.setOnTouchListener { v, ev ->
+        fun handle(v: View, ev: MotionEvent) {
             if (!LiquidGlassIosConfig.isActive() || !LiquidGlassIosConfig.rubberOverscroll) {
                 if (v.translationY != 0f) v.translationY = 0f
-                return@setOnTouchListener false
+                return
             }
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> { downY = ev.rawY; pulling = false }
@@ -144,7 +144,16 @@ object LiquidGlassIosLayoutHelper {
                     pulling = false
                 }
             }
-            false
+        }
+        if (listView is RecyclerView) {
+            listView.addOnItemTouchListener(object : RecyclerView.SimpleOnItemTouchListener() {
+                override fun onInterceptTouchEvent(rv: RecyclerView, e: MotionEvent): Boolean {
+                    handle(rv, e)
+                    return false
+                }
+            })
+        } else {
+            listView.setOnTouchListener { v, ev -> handle(v, ev); false }
         }
     }
 
