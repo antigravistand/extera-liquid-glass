@@ -32,8 +32,11 @@ jobs:
         run: |
           printf '%s\n' "$API_KEYS_CONTENT" > API_KEYS
           mkdir -p TMessagesProj/config
-          echo "$KEYSTORE_B64" | base64 -d > TMessagesProj/config/exteraGram.jks
+          echo "$KEYSTORE_B64" | base64 -d > TMessagesProj/exteraGram.jks
+          cp TMessagesProj/exteraGram.jks TMessagesProj/config/exteraGram.jks
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          validate-wrappers: false
       - name: Build Full ARM64 Release APK
         run: |
           chmod +x gradlew
