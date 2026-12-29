@@ -31,7 +31,7 @@ while true; do
   INFO=$(gh run view "$RUN_ID" --json status,conclusion -q '"\(.status) \(.conclusion)"' 2>/dev/null || echo "net_err")
   echo "[$(date +%H:%M:%S)] Статус $RUN_ID: $INFO"
   [[ "$INFO" == completed* ]] && break
-  sleep 15
+  sleep 10
 done
 
 if [[ "$INFO" == "completed success" ]]; then

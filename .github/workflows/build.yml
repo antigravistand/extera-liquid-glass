@@ -48,20 +48,32 @@ jobs:
           API_KEYS_CONTENT: ${{ secrets.API_KEYS_CONTENT }}
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
         run: |
-          printf '%s\n' "$API_KEYS_CONTENT" > API_KEYS
+          printf '%s\n' "$API_KEYS_CONTENT" | tr -d '\r' > API_KEYS
+          python3 -c '
+          import re
+          s = open("API_KEYS", encoding="utf-8").read()
+          aid = re.search(r"APP_ID\s*=\s*(\d+)", s)
+          q = chr(34)
+          ah = re.search(r"APP_HASH\s*=\s*" + q + r"([0-9a-fA-F]+)" + q, s)
+          print("API_KEYS APP_ID ok:", bool(aid), "len:", len(aid.group(1)) if aid else 0)
+          print("API_KEYS APP_HASH quoted hex ok:", bool(ah), "len:", len(ah.group(1)) if ah else 0)
+          '
           mkdir -p TMessagesProj/config
           echo "$KEYSTORE_B64" | base64 -d > TMessagesProj/exteraGram.jks
           cp TMessagesProj/exteraGram.jks TMessagesProj/config/exteraGram.jks
       - uses: gradle/actions/setup-gradle@v4
         with:
           validate-wrappers: false
-      - name: Build Full ARM64 Release APK
+      - name: Build Full ARM64 Release APK (Fast)
         run: |
           chmod +x gradlew
-          ./gradlew :TMessagesProj:assembleFullArm64Release --no-daemon --stacktrace \
-            -Dorg.gradle.jvmargs="-Xmx6144M -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8"
+          ./gradlew :TMessagesProj:assembleFullArm64Release --no-daemon --parallel --build-cache \
+            -Dorg.gradle.workers.max=4 \
+            -Dorg.gradle.vfs.watch=false \
+            -Dorg.gradle.jvmargs="-Xmx8192M -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8"
       - uses: actions/upload-artifact@v4
         with:
           name: extera-liquid-glass-arm64
           path: TMessagesProj/build/outputs/apk/**/*.apk
+          compression-level: 0
           if-no-files-found: error

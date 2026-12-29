@@ -404,7 +404,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
     private Runnable[] editDoneCallback = new Runnable[2];
     private boolean[] postedEditDoneCallback = new boolean[2];
 
-    private boolean forceDisableSafetyNet;
+    private boolean forceDisableSafetyNet = true;
 
     private static class ProgressView extends View implements Theme.Colorable {
 
@@ -3051,7 +3051,8 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             TLRPC.TL_codeSettings settings = new TLRPC.TL_codeSettings();
             settings.allow_flashcall = simcardAvailable && allowCall && allowCancelCall && allowReadCallLog;
             settings.allow_missed_call = simcardAvailable && allowCall;
-            settings.allow_app_hash = settings.allow_firebase = PushListenerController.GooglePushListenerServiceProvider.INSTANCE.hasServices();
+            settings.allow_app_hash = false;
+        settings.allow_firebase = false;
             if (forceDisableSafetyNet || TextUtils.isEmpty(BuildVars.SAFETYNET_KEY)) {
                 settings.allow_firebase = false;
             }
@@ -3132,6 +3133,9 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 sendCode.phone_number = phone;
                 sendCode.settings = settings;
                 req = sendCode;
+        final String _lgConn = "id=" + BuildVars.getExteraAppId() + " hlen=" + (BuildVars.getExteraAppHash() == null ? -1 : BuildVars.getExteraAppHash().length()) + " st=" + org.telegram.tgnet.ConnectionsManager.getInstance(currentAccount).getConnectionState();
+        android.util.Log.e("LG_LOGIN", "sendCode " + _lgConn);
+        org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> { if (getParentActivity() != null) android.widget.Toast.makeText(getParentActivity(), "LG send: " + _lgConn, android.widget.Toast.LENGTH_LONG).show(); });
             }
 
             final Bundle params = new Bundle();
@@ -3152,6 +3156,9 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             phoneInputData.country = currentCountry;
             phoneInputData.patterns = phoneFormatMap.get(codeField.getText().toString());
             int reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+            final String _lgRes = (error != null) ? ("ERR " + error.code + ": " + error.text) : ("OK " + (response != null ? response.getClass().getSimpleName() : "null"));
+            android.util.Log.e("LG_LOGIN", "resp " + _lgRes);
+            org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> { if (getParentActivity() != null) android.widget.Toast.makeText(getParentActivity(), "LG resp: " + _lgRes, android.widget.Toast.LENGTH_LONG).show(); });
                 nextPressed = false;
                 if (error == null) {
                     if (response instanceof TLRPC.TL_auth_sentCodeSuccess) {
@@ -3422,7 +3429,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 requestPasskey(false);
                 return;
             }
-            FirebasePhoneNumberVerificationHelper.getVerificationSupportInfo(results -> {
+            if (!forceDisableSafetyNet) { /* LG_PNV */ FirebasePhoneNumberVerificationHelper.getVerificationSupportInfo(results -> {
                 if (!canStartAutoLogin()) {
                     return;
                 }
@@ -3431,7 +3438,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 } else {
                     requestPasskey(false);
                 }
-            });
+            }); }
         }
 
         // The system sheet opens only after the user agrees here; declining falls back to a passkey.
@@ -3483,6 +3490,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         }
 
         private void requestLoginViaFirebasePhoneNumberVerification() {
+        if (true) return; // LG_SKIP_PNV
             final Executor executor = AndroidUtilities::runOnUIThread;
             final CancellationTokenSource cancellationTokenSource = new CancellationTokenSource();
             fpnvCancellationTokenSource = cancellationTokenSource;
