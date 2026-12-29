@@ -29,7 +29,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           SKIP="false"
-          if grep -q "skipNative" TMessagesProj/build.gradle; then
+          if grep -qE "skipNative|SKIP_NATIVE" TMessagesProj/build.gradle; then
             mkdir -p /tmp/prev_apk TMessagesProj/src/main/jniLibs/arm64-v8a
             if gh run download 52475113835 -R "${{ github.repository }}" -n extera-liquid-glass-arm64 -D /tmp/prev_apk 2>/dev/null; then
               APK=$(find /tmp/prev_apk -name "*.apk" | head -n 1)
@@ -84,11 +84,13 @@ jobs:
         with:
           validate-wrappers: false
       - name: Build Full ARM64 Release APK (Fast)
+        env:
+          SKIP_NATIVE: ${{ steps.prebuilt.outputs.skip_native }}
         run: |
           chmod +x gradlew
           EXTRA=""
           if [ "${{ steps.prebuilt.outputs.skip_native }}" = "true" ]; then
-            EXTRA="-PskipNative=true"
+            EXTRA="-PskipNative=true -DskipNative=true"
             echo "FAST PATH ACTIVE: skipping NDK & C++"
           fi
           ./gradlew :TMessagesProj:assembleFullArm64Release $EXTRA --no-daemon --parallel --build-cache \

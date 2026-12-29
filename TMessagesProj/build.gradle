@@ -117,7 +117,7 @@ android {
         vectorDrawables.generatedDensities = ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi']
         multiDexEnabled = true
 
-if (!project.hasProperty("skipNative")) {
+if (!"true".equals(System.getenv("SKIP_NATIVE"))) {
         externalNativeBuild {
             cmake {
                 version = '4.0.0+'
@@ -132,7 +132,9 @@ if (!project.hasProperty("skipNative")) {
         localeFilters += ["zz"]
     }
 
+    if (!"true".equals(System.getenv("SKIP_NATIVE"))) {
     externalNativeBuild.cmake.path 'jni/CMakeLists.txt'
+    }
 
     sourceSets {
         main {
@@ -213,7 +215,7 @@ if (!project.hasProperty("skipNative")) {
             dimension "appType"
             proguardFiles 'proguard-rules-lite.pro'
             buildConfigField "boolean", "EXTERA_HOOK_EMBEDDED", "false"
-if (!project.hasProperty("skipNative")) {
+if (!"true".equals(System.getenv("SKIP_NATIVE"))) {
             externalNativeBuild {
                 cmake {
                     arguments "-DANDROID_STL=c++_static", "-DEXTERA_HOOK_EMBEDDED=OFF"
@@ -227,7 +229,7 @@ if (!project.hasProperty("skipNative")) {
             proguardFiles 'proguard-rules-full.pro'
             buildConfigField "boolean", "EXTERA_HOOK_EMBEDDED", "true"
             buildConfigField "int", "EXTERA_ANALYZER_APP_VERSION_CODE", APP_VERSION_CODE
-if (!project.hasProperty("skipNative")) {
+if (!"true".equals(System.getenv("SKIP_NATIVE"))) {
             externalNativeBuild {
                 cmake {
                     arguments "-DANDROID_STL=c++_shared", "-DEXTERA_HOOK_EMBEDDED=ON"
@@ -450,6 +452,6 @@ androidComponents {
 // LG_SKIP_LINT
 tasks.configureEach { t -> if (t.name.contains("lintVital")) { t.enabled = false } }
 
-if (project.hasProperty("skipNative")) {
+if ("true".equals(System.getenv("SKIP_NATIVE"))) {
     android { sourceSets { main { jniLibs.srcDirs += ["src/main/jniLibs"] } } }
 }
