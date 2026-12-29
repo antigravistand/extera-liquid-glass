@@ -460,6 +460,7 @@ public class Switch extends View implements Theme.Colorable {
 
     @Override
     protected void onDraw(Canvas canvas) {
+        if (LiquidGlassGlobalHooks.drawIosSwitch(this, canvas, progress, (animatorPressed != null ? animatorPressed.getFloatValue() : 0f))) return;
         if (getVisibility() != VISIBLE) {
             return;
         }

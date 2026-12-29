@@ -2,197 +2,289 @@ package com.exteragram.messenger.liquidglass
 
 import android.content.Context
 import android.graphics.*
-import android.graphics.drawable.GradientDrawable
-import android.view.*
-import android.widget.FrameLayout
-import android.widget.LinearLayout
-import android.widget.TextView
+import android.view.Choreographer
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
+import android.view.View
 import kotlin.math.abs
-import kotlin.math.roundToInt
-import kotlin.math.tanh
+import kotlin.math.max
+import kotlin.math.min
 
-class LiquidGlassTabBar(ctx: Context) : FrameLayout(ctx), Choreographer.FrameCallback {
-    data class TabItem(val id: Int, val label: String)
+class LiquidGlassTabBar(ctx: Context) : View(ctx), Choreographer.FrameCallback {
+    data class TabItem(val id: Int, val title: String)
 
     private val dp = resources.displayMetrics.density
-    private val pillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val tabsRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-    private val pillContainer = FrameLayout(ctx)
-    private val searchBtn = TextView(ctx)
-    private val searchSpring = LiquidGlassSpring(searchBtn, isCircle = true)
+    private val items = ArrayList<TabItem>()
+    private var selectedIdx = 0
+    private var contentRef: View? = null
 
-    private var tabs: List<TabItem> = emptyList()
-    private val labels = ArrayList<TextView>()
-    private var selectedIndex = 0
-    private var pillIdx = 0f; private var targetIdx = 0f; private var velIdx = 0f
-    private var stretch = 0f; private var touchX = -1000f; private var touchY = -1000f; private var touchGlow = 0f
-    private var lastX = 0f; private var lastNs = 0L; private var running = false
-    private var boundContent: View? = null
-
-    var onTabSelected: ((Int, TabItem) -> Unit)? = null
+    var onTabSelected: ((Int) -> Unit)? = null
     var onSearchClick: (() -> Unit)? = null
 
-    private val panelRect = RectF(); private val pillRect = RectF()
+    private val barRect = RectF()
+    private val pillRect = RectF()
+    private val searchRect = RectF()
+    private val shaderBarRect = RectF()
+    private val shaderPillRect = RectF()
+    private val locC = IntArray(2)
+    private val locV = IntArray(2)
 
-    init {
-        setWillNotDraw(false)
-        val rootRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        pillContainer.setWillNotDraw(false)
-        pillContainer.addView(tabsRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        rootRow.addView(pillContainer, LinearLayout.LayoutParams(0, (54 * dp).toInt(), 1f))
-
-        searchBtn.text = "⌕"; searchBtn.textSize = 21f; searchBtn.gravity = Gravity.CENTER
-        searchBtn.setTextColor(Color.WHITE)
-        searchBtn.setOnTouchListener { _, ev ->
-            searchSpring.onTouch(ev)
-            if (ev.actionMasked == MotionEvent.ACTION_UP) onSearchClick?.invoke()
-            true
-        }
-        val sp = LinearLayout.LayoutParams((54 * dp).toInt(), (54 * dp).toInt()).apply { marginStart = (10 * dp).toInt() }
-        rootRow.addView(searchBtn, sp)
-        addView(rootRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-        refreshStyle()
+    private val fillP = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val rimP = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val pillFillP = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val pillRimP = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val textP = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        textSize = 13.5f * dp
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+    }
+    private val iconP = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeWidth = 2f * dp
+        color = 0xEEFFFFFF.toInt()
     }
 
-    fun bindContentView(content: View?) { boundContent = content; post { syncShader() } }
+    private var pillCx = 0f
+    private var targetCx = 0f
+    private var velCx = 0f
+    private var hold = 0f
+    private var targetHold = 0f
+    private var searchHold = 0f
+    private var targetSearchHold = 0f
+    private var touchX = -1000f
+    private var touchY = -1000f
+    private var touchGlow = 0f
+    private var dragging = false
+    private var inSearch = false
+    private var running = false
+    private var lastNs = 0L
 
-    fun setTabs(items: List<TabItem>, active: Int = 0) {
-        tabs = items; selectedIndex = active.coerceIn(0, (items.size - 1).coerceAtLeast(0))
-        pillIdx = selectedIndex.toFloat(); targetIdx = pillIdx
-        tabsRow.removeAllViews(); labels.clear()
-        items.forEachIndexed { idx, item ->
-            val tv = TextView(context).apply {
-                text = item.label; textSize = 12.5f; gravity = Gravity.CENTER; maxLines = 1
-                setPadding((6 * dp).toInt(), 0, (6 * dp).toInt(), 0)
-            }
-            labels.add(tv)
-            tabsRow.addView(tv, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
-        }
-        updateLabelColors(); post { syncShader() }
+    fun setTabs(list: List<TabItem>, selected: Int = 0) {
+        items.clear()
+        items.addAll(list)
+        selectedIdx = selected.coerceIn(0, max(0, items.size - 1))
+        post { syncGeometry(snap = true) }
+    }
+
+    fun bindContentView(v: View) {
+        contentRef = v
+        post { syncGeometry(snap = true) }
     }
 
     fun refreshStyle() {
-        val glassOn = LiquidGlassConfig.enabled && LiquidGlassConfig.zoneTabs
-        val showSearch = LiquidGlassConfig.iosMode && LiquidGlassConfig.iosFloatingTabBar
-        searchBtn.visibility = if (showSearch) VISIBLE else GONE
-        val bgAlpha = if (glassOn) (if (LiquidGlassShader.isAgslSupported()) 26 else 180) else 242
-        pillContainer.background = GradientDrawable().apply {
-            cornerRadius = 27f * dp
-            setColor(Color.argb(bgAlpha, 12, 16, 22))
-            setStroke((1 * dp).toInt().coerceAtLeast(1), if (glassOn) 0x44FFFFFF else 0x26FFFFFF)
-        }
-        searchBtn.background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(Color.argb(if (glassOn) 150 else 242, 14, 18, 26))
-            setStroke((1 * dp).toInt().coerceAtLeast(1), if (glassOn) 0x55FFFFFF else 0x26FFFFFF)
-        }
-        if (!glassOn) { boundContent?.let { LiquidGlassShader.clear(it) }; searchSpring.resetImmediate() }
-        else post { syncShader() }
+        updateShader()
         invalidate()
     }
 
-    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean = ev.x <= pillContainer.right
+    override fun onMeasure(wSpec: Int, hSpec: Int) {
+        val w = MeasureSpec.getSize(wSpec)
+        setMeasuredDimension(w, (60 * dp).toInt())
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        syncGeometry(snap = true)
+    }
+
+    private fun syncGeometry(snap: Boolean) {
+        val h = height.toFloat()
+        val w = width.toFloat()
+        if (w <= 0f || h <= 0f) return
+        val vPad = 4f * dp
+        val circleSize = h - vPad * 2f
+        val gap = 10f * dp
+        searchRect.set(w - circleSize, vPad, w, h - vPad)
+        barRect.set(0f, vPad, max(circleSize, searchRect.left - gap), h - vPad)
+        if (items.isNotEmpty()) {
+            val slot = barRect.width() / items.size
+            targetCx = barRect.left + slot * (selectedIdx + 0.5f)
+            if (snap || pillCx <= 0f) pillCx = targetCx
+        }
+        updateShader()
+        invalidate()
+    }
+
     override fun onTouchEvent(ev: MotionEvent): Boolean {
-        if (tabs.isEmpty()) return false
-        val w = pillContainer.width.coerceAtLeast(1).toFloat()
-        val tabW = w / tabs.size
+        val n = items.size
+        if (n == 0) return false
+        val slot = barRect.width() / n
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                lastX = ev.x; touchX = ev.x; touchY = ev.y; touchGlow = 1f
-                selectIdx(((ev.x - pillContainer.left) / tabW).toInt(), fromSwipe = false)
-                startAnim(); return true
+                parent?.requestDisallowInterceptTouchEvent(true)
+                touchX = ev.x; touchY = ev.y; touchGlow = 1f
+                inSearch = searchRect.contains(ev.x, ev.y)
+                if (inSearch) {
+                    targetSearchHold = 1f
+                } else {
+                    dragging = true
+                    targetHold = 1f
+                    targetCx = ev.x.coerceIn(barRect.left + slot * 0.45f, barRect.right - slot * 0.45f)
+                    if (LiquidGlassConfig.hapticTap) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                }
+                startAnim()
+                return true
             }
             MotionEvent.ACTION_MOVE -> {
-                val dx = ev.x - lastX; lastX = ev.x; touchX = ev.x; touchY = ev.y
-                val raw = ((ev.x - pillContainer.left) / tabW) - 0.5f
-                targetIdx = raw.coerceIn(-0.18f, tabs.size - 0.82f)
-                if (LiquidGlassConfig.enabled && LiquidGlassConfig.zoneTabs) {
-                    stretch = tanh((dx / (18f * dp)).toDouble()).toFloat() * (LiquidGlassConfig.swipeStretch / 100f)
+                touchX = ev.x; touchY = ev.y
+                if (dragging && !inSearch) {
+                    targetCx = ev.x.coerceIn(barRect.left + slot * 0.45f, barRect.right - slot * 0.45f)
+                    val hover = ((ev.x - barRect.left) / slot).toInt().coerceIn(0, n - 1)
+                    if (hover != selectedIdx) {
+                        selectedIdx = hover
+                        if (LiquidGlassConfig.hapticSwipe) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        onTabSelected?.invoke(items[selectedIdx].id)
+                    }
+                    startAnim()
                 }
-                val snapped = raw.roundToInt().coerceIn(0, tabs.size - 1)
-                if (snapped != selectedIndex) selectIdx(snapped, fromSwipe = true)
-                startAnim(); return true
+                return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                targetIdx = selectedIndex.toFloat(); stretch = 0f; touchGlow = 0f
-                startAnim(); return true
+                parent?.requestDisallowInterceptTouchEvent(false)
+                if (inSearch && ev.actionMasked == MotionEvent.ACTION_UP && searchRect.contains(ev.x, ev.y)) {
+                    if (LiquidGlassConfig.hapticTap) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    onSearchClick?.invoke()
+                } else if (dragging) {
+                    val next = ((ev.x - barRect.left) / slot).toInt().coerceIn(0, n - 1)
+                    if (next != selectedIdx) {
+                        selectedIdx = next
+                        onTabSelected?.invoke(items[selectedIdx].id)
+                    }
+                    targetCx = barRect.left + slot * (selectedIdx + 0.5f)
+                }
+                dragging = false; inSearch = false
+                targetHold = 0f; targetSearchHold = 0f; touchGlow = 0f
+                startAnim()
+                return true
             }
         }
         return super.onTouchEvent(ev)
     }
 
-    private fun selectIdx(idx: Int, fromSwipe: Boolean) {
-        val c = idx.coerceIn(0, tabs.size - 1)
-        val changed = c != selectedIndex
-        selectedIndex = c; if (!fromSwipe) targetIdx = c.toFloat()
-        if (changed) {
-            if (if (fromSwipe) LiquidGlassConfig.hapticSwipe else LiquidGlassConfig.hapticTap) {
-                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-            }
-            updateLabelColors(); onTabSelected?.invoke(c, tabs[c])
-        }
-    }
-
-    private fun updateLabelColors() {
-        labels.forEachIndexed { i, tv ->
-            tv.setTextColor(if (i == selectedIndex) Color.WHITE else 0xAAFFFFFF.toInt())
-            tv.paint.isFakeBoldText = (i == selectedIndex)
-        }
-    }
-
-    override fun dispatchDraw(c: Canvas) {
-        if (tabs.isNotEmpty() && pillContainer.width > 0) {
-            val glassOn = LiquidGlassConfig.enabled && LiquidGlassConfig.zoneTabs
-            val tabW = pillContainer.width.toFloat() / tabs.size
-            val pad = 4f * dp
-            val stPx = if (glassOn) abs(stretch) * tabW * 0.22f else 0f
-            val left = pillContainer.left + pillIdx * tabW + pad - stPx * 0.5f
-            val right = left + tabW - pad * 2f + stPx
-            pillRect.set(left, pillContainer.top + pad, right, pillContainer.bottom - pad)
-            pillPaint.color = if (glassOn) 0x33FFFFFF else 0x26FFFFFF
-            c.drawRoundRect(pillRect, 23f * dp, 23f * dp, pillPaint)
-            if (glassOn) {
-                rimPaint.strokeWidth = 1.2f * dp; rimPaint.color = 0x77FFFFFF
-                c.drawRoundRect(pillRect, 23f * dp, 23f * dp, rimPaint)
-            }
-        }
-        super.dispatchDraw(c)
-    }
-
-    private fun syncShader() {
-        val target = boundContent ?: return
-        if (!LiquidGlassConfig.enabled || !LiquidGlassConfig.zoneTabs || pillContainer.width <= 0) {
-            LiquidGlassShader.clear(target); return
-        }
-        val locC = IntArray(2); val locP = IntArray(2)
-        target.getLocationOnScreen(locC); pillContainer.getLocationOnScreen(locP)
-        val ox = (locP[0] - locC[0]).toFloat(); val oy = (locP[1] - locC[1]).toFloat()
-        panelRect.set(ox, oy, ox + pillContainer.width, oy + pillContainer.height)
-        val tabW = pillContainer.width.toFloat() / tabs.size.coerceAtLeast(1)
+    private fun computePillRect() {
+        val n = max(1, items.size)
+        val slot = barRect.width() / n
         val pad = 4f * dp
-        val pr = RectF(ox + pillIdx * tabW + pad, oy + pad, ox + (pillIdx + 1f) * tabW - pad, oy + pillContainer.height - pad)
+        val grow = 1f + hold * 0.08f
+        val halfW = (slot * 0.5f - pad * 0.6f) * grow
+        val halfH = (barRect.height() * 0.5f - pad) * (1f + hold * 0.05f)
+        val cx = pillCx.coerceIn(barRect.left + halfW + 2f * dp, barRect.right - halfW - 2f * dp)
+        val cy = barRect.centerY()
+        pillRect.set(cx - halfW, cy - halfH, cx + halfW, cy + halfH)
+    }
+
+    private fun updateShader() {
+        val target = contentRef ?: return
+        if (!isAttachedToWindow || !target.isAttachedToWindow || barRect.isEmpty) return
+        computePillRect()
+        target.getLocationOnScreen(locC)
+        getLocationOnScreen(locV)
+        val ox = (locV[0] - locC[0]).toFloat()
+        val oy = (locV[1] - locC[1]).toFloat()
+        shaderBarRect.set(ox + barRect.left, oy + barRect.top, ox + barRect.right, oy + barRect.bottom)
+        shaderPillRect.set(ox + pillRect.left, oy + pillRect.top, ox + pillRect.right, oy + pillRect.bottom)
         LiquidGlassShader.applyToContentView(
-            target, panelRect, 27f * dp, pr, 23f * dp,
-            ox + touchX, oy + touchY, touchGlow, LiquidGlassConfig.zoneTabs
+            contentView = target,
+            panelRect = shaderBarRect,
+            panelRadiusPx = barRect.height() * 0.5f,
+            pillRect = shaderPillRect,
+            pillRadiusPx = pillRect.height() * 0.5f,
+            touchX = ox + touchX,
+            touchY = oy + touchY,
+            touchGlow = touchGlow,
+            zoneEnabled = LiquidGlassConfig.zoneTabs
         )
+    }
+
+    override fun onDraw(c: Canvas) {
+        if (barRect.isEmpty) return
+        computePillRect()
+        val glassOn = LiquidGlassConfig.enabled && LiquidGlassConfig.zoneTabs
+        val agsl = glassOn && LiquidGlassShader.isAgslSupported() && contentRef != null
+        val r = barRect.height() * 0.5f
+
+        fillP.color = Color.argb(if (agsl) 18 else if (glassOn) 178 else 235, 24, 24, 28)
+        c.drawRoundRect(barRect, r, r, fillP)
+        if (!agsl) {
+            rimP.strokeWidth = 1f * dp
+            rimP.color = if (glassOn) 0x48FFFFFF else 0x22FFFFFF
+            c.drawRoundRect(barRect, r, r, rimP)
+        }
+
+        val pr = pillRect.height() * 0.5f
+        pillFillP.color = if (glassOn) Color.argb((34 + hold * 28).toInt(), 255, 255, 255) else 0x2AFFFFFF
+        c.drawRoundRect(pillRect, pr, pr, pillFillP)
+        if (!agsl || hold > 0.05f) {
+            pillRimP.strokeWidth = 1f * dp
+            pillRimP.shader = LinearGradient(
+                pillRect.left, pillRect.top, pillRect.right, pillRect.bottom,
+                0x88FFFFFF.toInt(), 0x22FFFFFF, Shader.TileMode.CLAMP
+            )
+            c.drawRoundRect(pillRect, pr, pr, pillRimP)
+            pillRimP.shader = null
+        }
+
+        if (items.isNotEmpty()) {
+            val slot = barRect.width() / items.size
+            val baseY = barRect.centerY() - (textP.descent() + textP.ascent()) * 0.5f
+            items.forEachIndexed { idx, item ->
+                val cx = barRect.left + slot * (idx + 0.5f)
+                val dist = abs(cx - pillCx) / max(1f, slot)
+                val focus = (1f - min(1f, dist)).coerceIn(0f, 1f)
+                val sc = 1f + focus * (0.06f + hold * 0.06f)
+                textP.color = if (focus > 0.45f) Color.WHITE else 0xB8FFFFFF.toInt()
+                c.save()
+                c.scale(sc, sc, cx, barRect.centerY())
+                c.drawText(item.title, cx, baseY, textP)
+                c.restore()
+            }
+        }
+
+        val sr = searchRect.width() * 0.5f
+        val sScale = 1f + searchHold * 0.10f
+        c.save()
+        c.scale(sScale, sScale, searchRect.centerX(), searchRect.centerY())
+        fillP.color = Color.argb(if (glassOn) 168 else 235, 28, 28, 32)
+        c.drawCircle(searchRect.centerX(), searchRect.centerY(), sr, fillP)
+        rimP.strokeWidth = 1f * dp
+        rimP.shader = LinearGradient(
+            searchRect.left, searchRect.top, searchRect.right, searchRect.bottom,
+            0x78FFFFFF, 0x20FFFFFF, Shader.TileMode.CLAMP
+        )
+        c.drawCircle(searchRect.centerX(), searchRect.centerY(), sr - 0.5f * dp, rimP)
+        rimP.shader = null
+        val ir = 6.2f * dp
+        val icx = searchRect.centerX() - 1.5f * dp
+        val icy = searchRect.centerY() - 1.5f * dp
+        c.drawCircle(icx, icy, ir, iconP)
+        c.drawLine(icx + ir * 0.72f, icy + ir * 0.72f, icx + ir * 1.45f, icy + ir * 1.45f, iconP)
+        c.restore()
     }
 
     private fun startAnim() {
         if (running) return
-        running = true; lastNs = System.nanoTime()
+        running = true
+        lastNs = System.nanoTime()
         Choreographer.getInstance().postFrameCallback(this)
     }
 
     override fun doFrame(ns: Long) {
-        val dt = ((ns - lastNs) / 1e9f).coerceIn(0.001f, 0.032f); lastNs = ns
-        val k = 160f + LiquidGlassConfig.springStiffness * 4f
-        val d = 14f + LiquidGlassConfig.springDamping * 0.28f
-        velIdx += ((targetIdx - pillIdx) * k - velIdx * d) * dt; pillIdx += velIdx * dt
-        stretch *= (1f - dt * 10f).coerceAtLeast(0f)
-        invalidate(); syncShader()
-        if (abs(targetIdx - pillIdx) < 0.002f && abs(velIdx) < 0.01f && abs(stretch) < 0.005f) {
-            pillIdx = targetIdx; running = false
-        } else Choreographer.getInstance().postFrameCallback(this)
+        val dt = ((ns - lastNs) / 1e9f).coerceIn(0.001f, 0.032f)
+        lastNs = ns
+        val k = 220f + LiquidGlassConfig.springStiffness * 4.5f
+        val d = 18f + LiquidGlassConfig.springDamping * 0.28f
+        velCx += ((targetCx - pillCx) * k - velCx * d) * dt
+        pillCx += velCx * dt
+        hold += (targetHold - hold) * (dt * 18f).coerceAtMost(1f)
+        searchHold += (targetSearchHold - searchHold) * (dt * 18f).coerceAtMost(1f)
+        updateShader()
+        invalidate()
+        val done = abs(targetCx - pillCx) < 0.35f && abs(velCx) < 2f &&
+            abs(targetHold - hold) < 0.005f && abs(targetSearchHold - searchHold) < 0.005f
+        if (done) {
+            pillCx = targetCx; hold = targetHold; searchHold = targetSearchHold; running = false
+        } else {
+            Choreographer.getInstance().postFrameCallback(this)
+        }
     }
 }

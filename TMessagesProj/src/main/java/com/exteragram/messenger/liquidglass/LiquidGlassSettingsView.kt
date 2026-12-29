@@ -40,7 +40,7 @@ class LiquidGlassSettingsView(ctx: Context) : LinearLayout(ctx) {
         }
         previewBg.background = LiquidGlassBackgroundDrawable()
         val demoText = TextView(context).apply {
-            text = "AMOLED LIQUID GLASS • 120 Гц\nЖивое преломление • Капсула-лупа"
+            text = "iOS 26 LIQUID GLASS • 120 Гц\nЖивое преломление • Матовый эффект"
             textSize = 15f; gravity = Gravity.CENTER; setTextColor(0xDDFFFFFF.toInt())
         }
         previewBg.addView(demoText, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
@@ -87,8 +87,8 @@ class LiquidGlassSettingsView(ctx: Context) : LinearLayout(ctx) {
         val master = ui.card(c)
         master.addView(ui.toggleRow(c, "Жидкое стекло", "Отключение возвращает чистый плоский UI", { cfg.enabled }, { cfg.enabled = it; renderAll() }))
         master.addView(ui.sliderRow(c, "Жидкое стекло %", 0, 100, "%", { cfg.glassIntensity }, { cfg.glassIntensity = it }))
-        master.addView(ui.toggleRow(c, "Матовость вкладок", "Плавный 5×5 Гаусс без двоения", { cfg.tabFrostEnabled }, { cfg.tabFrostEnabled = it }))
-        master.addView(ui.sliderRow(c, "Матовость вкладок %", 0, 100, "%", { cfg.tabFrost }, { cfg.tabFrost = it }))
+        master.addView(ui.toggleRow(c, "Матовый эффект", "Настоящее матовое размытие под стеклом", { cfg.tabFrostEnabled }, { cfg.tabFrostEnabled = it }))
+        master.addView(ui.sliderRow(c, "Матовый эффект %", 0, 100, "%", { cfg.tabFrost }, { cfg.tabFrost = it }))
         contentBox.addView(master)
 
         when (activeCat) {

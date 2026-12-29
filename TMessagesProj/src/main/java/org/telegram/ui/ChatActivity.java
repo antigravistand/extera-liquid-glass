@@ -8,6 +8,8 @@
 
 package org.telegram.ui;
 
+import com.exteragram.messenger.liquidglass.LiquidGlassChatHooks;
+import com.exteragram.messenger.liquidglass.LiquidGlassGlobalHooks;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.lerp;
 import static org.telegram.messenger.LocaleController.formatPluralStringComma;
@@ -11785,6 +11787,8 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private void dimBehindView(float value, boolean blur, boolean hidePagedownButtons) {
+        if (value > 0f && LiquidGlassGlobalHooks.shouldBlurMessageMenu()) { blur = true; }
+        LiquidGlassChatHooks.onScrimHighlight(scrimView, value);
         boolean enable = value > 0;
         if (scrimView instanceof ChatMessageCell) {
             ChatMessageCell cell = (ChatMessageCell) scrimView;

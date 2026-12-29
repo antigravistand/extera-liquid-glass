@@ -4,13 +4,17 @@ on:
     branches: [ "mod/liquid-glass" ]
   workflow_dispatch:
 
+permissions:
+  contents: read
+  actions: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          submodules: recursive
+          submodules: false
           fetch-depth: 1
       - uses: actions/setup-java@v4
         with:
@@ -19,27 +23,51 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Cache Android NDK
-        uses: actions/cache@v4
-        with:
-          path: /usr/local/lib/android/sdk/ndk/29.0.14206865
-          key: ndk-29.0.14206865-v1
-      - name: Cache Native C++ (.cxx)
-        uses: actions/cache@v4
-        with:
-          path: |
-            TMessagesProj/.cxx
-            TMessagesProj/build/intermediates/cxx
-          key: cxx-arm64-${{ hashFiles('TMessagesProj/jni/**/CMakeLists.txt', 'TMessagesProj/jni/**/*.c', 'TMessagesProj/jni/**/*.cpp', 'TMessagesProj/jni/**/*.h') }}
-          restore-keys: |
-            cxx-arm64-
-      - name: Install SDK & NDK
+      - name: Reuse prebuilt ARM64 .so (fast build)
+        id: prebuilt
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          SKIP="false"
+          if grep -q "skipNative" TMessagesProj/build.gradle; then
+            mkdir -p /tmp/prev_apk TMessagesProj/src/main/jniLibs/arm64-v8a
+            if gh run download 52475113835 -R "${{ github.repository }}" -n extera-liquid-glass-arm64 -D /tmp/prev_apk 2>/dev/null; then
+              APK=$(find /tmp/prev_apk -name "*.apk" | head -n 1)
+              if [ -n "$APK" ]; then
+                CNT=$(python3 -c '
+          import zipfile, os, sys
+          n = 0
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              for m in z.namelist():
+                  if m.startswith("lib/arm64-v8a/") and m.endswith(".so"):
+                      out = os.path.join("TMessagesProj/src/main/jniLibs/arm64-v8a", os.path.basename(m))
+                      with z.open(m) as src, open(out, "wb") as dst:
+                          dst.write(src.read())
+                      n += 1
+          print(n)
+          ' "$APK")
+                echo "Extracted $CNT .so files from $APK"
+                if [ "${CNT:-0}" -ge 3 ]; then
+                  SKIP="true"
+                fi
+              fi
+            fi
+          fi
+          if [ "$SKIP" = "true" ]; then
+            git submodule update --init --recursive --depth 1 "TMessagesProj/lib/jlatexmath" "TMessagesProj_Modules/media"
+            echo "FAST PATH: skipping heavy C++ jni submodules"
+          else
+            echo "Fallback: initializing all submodules for full NDK build"
+            git submodule update --init --recursive --depth 1
+          fi
+          echo "skip_native=$SKIP" >> "$GITHUB_OUTPUT"
+      - name: Install SDK (NDK only on fallback)
         run: |
           SDKM="${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager"
           yes | "$SDKM" --licenses > /dev/null 2>&1 || true
-          PKGS=("platform-tools" "platforms;android-36" "build-tools;36.0.0" "cmake;3.22.1")
-          if [ ! -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}/ndk/29.0.14206865" ]; then
-            PKGS+=("ndk;29.0.14206865")
+          PKGS=("platform-tools" "platforms;android-36" "build-tools;36.0.0")
+          if [ "${{ steps.prebuilt.outputs.skip_native }}" != "true" ]; then
+            PKGS+=("cmake;3.22.1" "ndk;29.0.14206865")
           fi
           "$SDKM" "${PKGS[@]}"
           "$SDKM" "platforms;android-37" || true
@@ -49,15 +77,6 @@ jobs:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
         run: |
           printf '%s\n' "$API_KEYS_CONTENT" | tr -d '\r' > API_KEYS
-          python3 -c '
-          import re
-          s = open("API_KEYS", encoding="utf-8").read()
-          aid = re.search(r"APP_ID\s*=\s*(\d+)", s)
-          q = chr(34)
-          ah = re.search(r"APP_HASH\s*=\s*" + q + r"([0-9a-fA-F]+)" + q, s)
-          print("API_KEYS APP_ID ok:", bool(aid), "len:", len(aid.group(1)) if aid else 0)
-          print("API_KEYS APP_HASH quoted hex ok:", bool(ah), "len:", len(ah.group(1)) if ah else 0)
-          '
           mkdir -p TMessagesProj/config
           echo "$KEYSTORE_B64" | base64 -d > TMessagesProj/exteraGram.jks
           cp TMessagesProj/exteraGram.jks TMessagesProj/config/exteraGram.jks
@@ -67,10 +86,15 @@ jobs:
       - name: Build Full ARM64 Release APK (Fast)
         run: |
           chmod +x gradlew
-          ./gradlew :TMessagesProj:assembleFullArm64Release --no-daemon --parallel --build-cache \
+          EXTRA=""
+          if [ "${{ steps.prebuilt.outputs.skip_native }}" = "true" ]; then
+            EXTRA="-PskipNative=true"
+            echo "FAST PATH ACTIVE: skipping NDK & C++"
+          fi
+          ./gradlew :TMessagesProj:assembleFullArm64Release $EXTRA --no-daemon --parallel --build-cache \
             -Dorg.gradle.workers.max=4 \
             -Dorg.gradle.vfs.watch=false \
-            -Dorg.gradle.jvmargs="-Xmx8192M -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8"
+            -Dorg.gradle.jvmargs="-Xmx5120M -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8"
       - uses: actions/upload-artifact@v4
         with:
           name: extera-liquid-glass-arm64
