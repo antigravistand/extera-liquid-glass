@@ -1,4 +1,3 @@
-import com.exteragram.messenger.liquidglass.LiquidGlassRuntimeAttach;
 /*
  * This is the source code of Telegram for Android v. 5.x.x.
  * It is licensed under GNU GPL v. 2 or later.
@@ -9,6 +8,7 @@ import com.exteragram.messenger.liquidglass.LiquidGlassRuntimeAttach;
 
 package org.telegram.ui;
 
+import com.exteragram.messenger.liquidglass.LiquidGlassRuntimeAttach;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
 import static org.telegram.messenger.AndroidUtilities.lerp;

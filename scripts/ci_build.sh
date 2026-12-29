@@ -45,6 +45,6 @@ else
   LOG="/sdcard/Download/build_fail_${RUN_ID}.log"
   gh run view "$RUN_ID" --log-failed > "$LOG" 2>&1 || true
   printf '\033[1;93m⚠ Сборка упала (%s). Полный лог: %s\033[0m\n' "$INFO" "$LOG"
-  grep -iE "e: file:|error:|failure:|what went wrong|warning: failed" "$LOG" | tail -n 35 | while IFS= read -r l; do printf '\033[1;93m%s\033[0m\n' "$l"; done
+  grep -iE "e: file:|error:|failure:|what went wrong|warning: failed" "$LOG" | head -n 35 | while IFS= read -r l; do printf '\033[1;93m%s\033[0m\n' "$l"; done
   exit 1
 fi

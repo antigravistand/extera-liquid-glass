@@ -38,6 +38,9 @@ def check_syntax(path: pathlib.Path):
     if "liquidglass" in path.as_posix():
         if "package com.exteragram.messenger.liquidglass" not in s:
             errs.append(f"{path}:1: неверный или отсутствует package com.exteragram.messenger.liquidglass")
+    m_pkg = re.search(r"^[ \t]*package\s+[^;]+;", s, re.M)
+    if m_pkg and re.search(r"^[ \t]*import\s+", s[:m_pkg.start()], re.M):
+        errs.append(f"{path}:1: найден import ДО строки package")
     return errs
 
 cfg_path = pathlib.Path("TMessagesProj/src/main/java/com/exteragram/messenger/liquidglass/LiquidGlassConfig.kt")
