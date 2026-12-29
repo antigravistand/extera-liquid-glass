@@ -19,11 +19,29 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Cache Android NDK
+        uses: actions/cache@v4
+        with:
+          path: /usr/local/lib/android/sdk/ndk/29.0.14206865
+          key: ndk-29.0.14206865-v1
+      - name: Cache Native C++ (.cxx)
+        uses: actions/cache@v4
+        with:
+          path: |
+            TMessagesProj/.cxx
+            TMessagesProj/build/intermediates/cxx
+          key: cxx-arm64-${{ hashFiles('TMessagesProj/jni/**/CMakeLists.txt', 'TMessagesProj/jni/**/*.c', 'TMessagesProj/jni/**/*.cpp', 'TMessagesProj/jni/**/*.h') }}
+          restore-keys: |
+            cxx-arm64-
       - name: Install SDK & NDK
         run: |
           SDKM="${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager"
           yes | "$SDKM" --licenses > /dev/null 2>&1 || true
-          "$SDKM" "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.14206865" "cmake;3.22.1"
+          PKGS=("platform-tools" "platforms;android-36" "build-tools;36.0.0" "cmake;3.22.1")
+          if [ ! -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}/ndk/29.0.14206865" ]; then
+            PKGS+=("ndk;29.0.14206865")
+          fi
+          "$SDKM" "${PKGS[@]}"
           "$SDKM" "platforms;android-37" || true
       - name: Restore API_KEYS & Keystore
         env:

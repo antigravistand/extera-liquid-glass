@@ -37,7 +37,7 @@ done
 if [[ "$INFO" == "completed success" ]]; then
   mkdir -p /sdcard/Download/extera_apk_tmp
   gh run download "$RUN_ID" -n extera-liquid-glass-arm64 -D /sdcard/Download/extera_apk_tmp
-  cp -f /sdcard/Download/extera_apk_tmp/*.apk /sdcard/Download/
+  find /sdcard/Download/extera_apk_tmp -type f -name "*.apk" -exec cp -f {} /sdcard/Download/ \;
   rm -rf /sdcard/Download/extera_apk_tmp
   printf '\033[1;92m✔ ГОТОВО! APK сохранён в /sdcard/Download/\033[0m\n'
   ls -lh /sdcard/Download/*.apk
