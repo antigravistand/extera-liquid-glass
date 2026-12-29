@@ -22,21 +22,29 @@ for _ in $(seq 1 30); do
 done
 
 if [ -z "$RUN_ID" ]; then
-  printf '\033[1;93m⚠ Сборка не стартовала. Открой вкладку Actions в форке на GitHub и включи Workflows.\033[0m\n'
+  printf '\033[1;93m⚠ Сборка не стартовала. Проверь вкладку Actions в форке.\033[0m\n'
   exit 1
 fi
 
-echo "Watching RUN_ID=$RUN_ID"
-if gh run watch "$RUN_ID" --exit-status; then
+echo "Watching RUN_ID=$RUN_ID (устойчивый режим)"
+while true; do
+  INFO=$(gh run view "$RUN_ID" --json status,conclusion -q '"\(.status) \(.conclusion)"' 2>/dev/null || echo "net_err")
+  echo "[$(date +%H:%M:%S)] Статус $RUN_ID: $INFO"
+  [[ "$INFO" == completed* ]] && break
+  sleep 15
+done
+
+if [[ "$INFO" == "completed success" ]]; then
   mkdir -p /sdcard/Download/extera_apk_tmp
   gh run download "$RUN_ID" -n extera-liquid-glass-arm64 -D /sdcard/Download/extera_apk_tmp
   cp -f /sdcard/Download/extera_apk_tmp/*.apk /sdcard/Download/
   rm -rf /sdcard/Download/extera_apk_tmp
-  printf '\033[1;92m✔ SUCCESS! APK сохранён в /sdcard/Download/\033[0m\n'
+  printf '\033[1;92m✔ ГОТОВО! APK сохранён в /sdcard/Download/\033[0m\n'
+  ls -lh /sdcard/Download/*.apk
 else
   LOG="/sdcard/Download/build_fail_${RUN_ID}.log"
   gh run view "$RUN_ID" --log-failed > "$LOG" 2>&1 || true
-  printf '\033[1;93m⚠ Сборка упала! Полный лог: %s\033[0m\n' "$LOG"
-  grep -E "e: file:|error:|FAILURE:|What went wrong" "$LOG" | head -n 35 | while IFS= read -r l; do printf '\033[1;93m%s\033[0m\n' "$l"; done
+  printf '\033[1;93m⚠ Сборка упала (%s). Полный лог: %s\033[0m\n' "$INFO" "$LOG"
+  grep -iE "e: file:|error:|failure:|what went wrong|warning: failed" "$LOG" | tail -n 35 | while IFS= read -r l; do printf '\033[1;93m%s\033[0m\n' "$l"; done
   exit 1
 fi
