@@ -1,3 +1,4 @@
+import com.exteragram.messenger.liquidglass.LiquidGlassGlobalHooks;
 /*
  * This is the source code of Telegram for Android v. 5.x.x.
  * It is licensed under GNU GPL v. 2 or later.
@@ -324,6 +325,7 @@ public class Switch extends View implements Theme.Colorable {
     }
 
     public void setChecked(boolean checked, boolean animated) {
+        if (animated && checked != isChecked) LiquidGlassGlobalHooks.performSwitchHaptic(this);
         setChecked(checked, drawIconType, animated);
     }
 

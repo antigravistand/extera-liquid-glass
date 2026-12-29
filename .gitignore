@@ -44,3 +44,9 @@ API_KEYS*
 **.project
 **/.settings
 **.classpath
+
+# Local mod temp & logs
+*.log
+build_fail_*
+*.bak
+.tmp/

@@ -1,3 +1,4 @@
+import com.exteragram.messenger.liquidglass.LiquidGlassGlobalHooks;
 /*
  * This is the source code of Telegram for Android v. 5.x.x.
  * It is licensed under GNU GPL v. 2 or later.
@@ -2880,6 +2881,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                         onAnimationEndCheck(false);
                     }
                 });
+        LiquidGlassGlobalHooks.hookPageAnimator(currentAnimation, 240L);
                 currentAnimation.start();
             } else {
                 transitionAnimationPreviewMode = preview;
@@ -3529,6 +3531,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                         onAnimationEndCheck(false);
                     }
                 });
+        LiquidGlassGlobalHooks.hookPageAnimator(currentAnimation, 240L);
                 currentAnimation.start();
             } else {
                 removeFragmentFromStackInternal(currentFragment, false);

@@ -38,6 +38,7 @@ import androidx.work.Configuration.Provider;
 
 import com.exteragram.messenger.appicons.AppIconController;
 import com.exteragram.messenger.ExteraConfig;
+import com.exteragram.messenger.liquidglass.LiquidGlassGlobalHooks;
 import com.exteragram.messenger.ProxyDisableCondition;
 import com.exteragram.messenger.debug.FreezeMonitor;
 import com.exteragram.messenger.debug.HeapMonitor;
@@ -309,6 +310,7 @@ public class ApplicationLoader extends Application implements Provider {
 
         }
         super.onCreate();
+        LiquidGlassGlobalHooks.onAppCreate(this);
         if (AppProcess.isPluginAnalyzer()) {
             return;
         }

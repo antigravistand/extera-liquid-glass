@@ -1,3 +1,4 @@
+import com.exteragram.messenger.liquidglass.LiquidGlassRuntimeAttach;
 /*
  * This is the source code of Telegram for Android v. 5.x.x.
  * It is licensed under GNU GPL v. 2 or later.
@@ -5351,6 +5352,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             filterTabsView.setPadding(0, dp(7), 0, dp(7));
             filterTabsView.setBlurredBackground(filterTabsViewBackground);
             contentView.addView(filterTabsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 36 + 7 + 7, Gravity.TOP, 4, 0, 4, 0));
+            LiquidGlassRuntimeAttach.attachTabOverlay(filterTabsView, contentView, 20f);
         }
 
         if (fragmentSearchField != null) {

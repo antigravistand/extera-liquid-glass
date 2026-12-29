@@ -1,3 +1,4 @@
+import com.exteragram.messenger.liquidglass.LiquidGlassRuntimeAttach;
 /*
  * This is the source code of Telegram for Android v. 5.x.x.
  * It is licensed under GNU GPL v. 2 or later.
@@ -686,6 +687,7 @@ public abstract class BaseFragment {
 
     @CallSuper
     public void onResume() {
+        LiquidGlassRuntimeAttach.attachToFragment(fragmentView, actionBar);
         isPaused = false;
         if (actionBar != null) {
             actionBar.onResume();

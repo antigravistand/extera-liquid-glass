@@ -34,6 +34,7 @@ import androidx.dynamicanimation.animation.SpringAnimation;
 import androidx.dynamicanimation.animation.SpringForce;
 
 import com.exteragram.messenger.ExteraConfig;
+import com.exteragram.messenger.liquidglass.LiquidGlassGlobalHooks;
 import com.exteragram.messenger.config.BottomNavigationBar;
 import com.exteragram.messenger.utils.ui.material.Material3Tokens;
 
@@ -74,6 +75,7 @@ public final class MainTabsUiHelper {
     }
 
     public static boolean isMaterial3NavigationBar() {
+        if (LiquidGlassGlobalHooks.isTabsGlassActive()) return false;
         return ExteraConfig.getNewNavigationBarStyle();
     }
 
